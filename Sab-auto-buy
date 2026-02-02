@@ -1,113 +1,202 @@
 --[[
-    MOD MENU: AUTO BUY + FREEZE POS (IMUNE A SER TACADO)
-    Ideal para: Não ser empurrado por NPCs, Players ou Explosões.
+    SIGMA HUB - V12 (CORREÇÃO DE BUG DE MOVIMENTO)
+    SISTEMA: Minimizar na própria barra / Arrastável / Estabilidade Máxima
 ]]
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
+local TweenService = game:GetService("TweenService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
+-- Configurações (Iniciam desligadas para não bugar)
 getgenv().AutoBuy = false
 getgenv().FreezeMe = false
+getgenv().AutoClick = false
+getgenv().AntiAFK = true
+getgenv().UltraStable = false
 
 --------------------------------------------------------------------------------
--- INTERFACE (MOD MENU)
+-- INTERFACE ARRASTÁVEL E MINIMIZÁVEL
 --------------------------------------------------------------------------------
 local ScreenGui = Instance.new("ScreenGui")
 if gethui then ScreenGui.Parent = gethui() else ScreenGui.Parent = game:GetService("CoreGui") end
-ScreenGui.Name = "GeminiFreezeMenu"
+ScreenGui.Name = "SigmaHubV12"
+ScreenGui.ResetOnSpawn = false
 
 local Main = Instance.new("Frame", ScreenGui)
-Main.Size = UDim2.new(0, 180, 0, 130)
-Main.Position = UDim2.new(0.1, 0, 0.4, 0)
-Main.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+Main.Size = UDim2.new(0, 240, 0, 360)
+Main.Position = UDim2.new(0.1, 0, 0.3, 0)
+Main.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 Main.Active = true
-Main.Draggable = true
+Main.Draggable = true -- Pode arrastar segurando em qualquer parte do fundo ou topo
 Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
 
-local Title = Instance.new("TextLabel", Main)
-Title.Size = UDim2.new(1, 0, 0, 30)
-Title.Text = "MOD MENU"
+local Stroke = Instance.new("UIStroke", Main)
+Stroke.Color = Color3.fromRGB(200, 0, 0)
+Stroke.Thickness = 2
+
+-- Barra de Topo
+local Header = Instance.new("Frame", Main)
+Header.Size = UDim2.new(1, 0, 0, 40)
+Header.BackgroundColor3 = Color3.fromRGB(30, 0, 0)
+Instance.new("UICorner", Header)
+
+local Title = Instance.new("TextLabel", Header)
+Title.Size = UDim2.new(0.7, 0, 1, 0)
+Title.Position = UDim2.new(0, 10, 0, 0)
+Title.Text = "SIGMA HUB V1"
 Title.TextColor3 = Color3.new(1, 1, 1)
 Title.Font = Enum.Font.GothamBold
+Title.TextSize = 15
 Title.BackgroundTransparency = 1
+Title.TextXAlignment = Enum.TextXAlignment.Left
 
-local function createToggle(name, pos, callback)
-    local b = Instance.new("TextButton", Main)
-    b.Size = UDim2.new(0.9, 0, 0, 35)
-    b.Position = UDim2.new(0.05, 0, 0, pos)
-    b.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
-    b.Text = name .. ": OFF"
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Font = Enum.Font.GothamSemibold
-    Instance.new("UICorner", b)
-    
-    local state = false
-    b.MouseButton1Click:Connect(function()
-        state = not state
-        b.BackgroundColor3 = state and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(150, 0, 0)
-        b.Text = name .. ": " .. (state and "ON" or "OFF")
-        callback(state)
+-- Botão de Minimizar/Maximizar
+local ToggleBtn = Instance.new("TextButton", Header)
+ToggleBtn.Size = UDim2.new(0, 30, 0, 30)
+ToggleBtn.Position = UDim2.new(0.85, 0, 0.1, 0)
+ToggleBtn.BackgroundTransparency = 1
+ToggleBtn.Text = "–" -- Começa com o menos
+ToggleBtn.TextColor3 = Color3.new(1, 1, 1)
+ToggleBtn.Font = Enum.Font.GothamBold
+ToggleBtn.TextSize = 25
+
+-- Corpo do Menu
+local Container = Instance.new("ScrollingFrame", Main)
+Container.Size = UDim2.new(1, 0, 1, -45)
+Container.Position = UDim2.new(0, 0, 0, 45)
+Container.BackgroundTransparency = 1
+Container.CanvasSize = UDim2.new(0, 0, 1.5, 0)
+Container.ScrollBarThickness = 0
+local UIList = Instance.new("UIListLayout", Container)
+UIList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+UIList.Padding = UDim.new(0, 8)
+
+-- Lógica de Minimizar
+local isMinimizado = false
+ToggleBtn.MouseButton1Click:Connect(function()
+    isMinimizado = not isMinimizado
+    if isMinimizado then
+        Main:TweenSize(UDim2.new(0, 240, 0, 40), "Out", "Quart", 0.3, true)
+        Container.Visible = false
+        ToggleBtn.Text = "+"
+    else
+        Main:TweenSize(UDim2.new(0, 240, 0, 360), "Out", "Quart", 0.3, true)
+        task.wait(0.2)
+        Container.Visible = true
+        ToggleBtn.Text = "–"
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- SISTEMA DE TOGGLES (CORREÇÃO DE CORES)
+--------------------------------------------------------------------------------
+local function AddToggle(name, callback)
+    local TFrame = Instance.new("Frame", Container)
+    TFrame.Size = UDim2.new(0.9, 0, 0, 45)
+    TFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    Instance.new("UICorner", TFrame)
+
+    local Label = Instance.new("TextLabel", TFrame)
+    Label.Size = UDim2.new(0.7, 0, 1, 0)
+    Label.Position = UDim2.new(0, 10, 0, 0)
+    Label.Text = name
+    Label.TextColor3 = Color3.fromRGB(180, 180, 180)
+    Label.Font = Enum.Font.Gotham
+    Label.TextSize = 13
+    Label.BackgroundTransparency = 1
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+
+    local Switch = Instance.new("TextButton", TFrame)
+    Switch.Size = UDim2.new(0, 40, 0, 20)
+    Switch.Position = UDim2.new(0.78, 0, 0.28, 0)
+    Switch.BackgroundColor3 = Color3.fromRGB(50, 50, 50) -- PRETO (OFF)
+    Switch.Text = ""
+    Instance.new("UICorner", Switch).CornerRadius = UDim.new(1, 0)
+
+    local Circle = Instance.new("Frame", Switch)
+    Circle.Size = UDim2.new(0, 16, 0, 16)
+    Circle.Position = UDim2.new(0.1, 0, 0.1, 0)
+    Circle.BackgroundColor3 = Color3.new(1, 1, 1)
+    Instance.new("UICorner", Circle).CornerRadius = UDim.new(1, 0)
+
+    local active = false
+    Switch.MouseButton1Click:Connect(function()
+        active = not active
+        callback(active)
+        if active then
+            TweenService:Create(Switch, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(200, 0, 0)}):Play() -- VERMELHO (ON)
+            Circle:TweenPosition(UDim2.new(0.55, 0, 0.1, 0), "Out", "Quad", 0.2)
+        else
+            TweenService:Create(Switch, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(50, 50, 50)}):Play() -- PRETO (OFF)
+            Circle:TweenPosition(UDim2.new(0.1, 0, 0.1, 0), "Out", "Quad", 0.2)
+        end
     end)
 end
 
 --------------------------------------------------------------------------------
--- FUNÇÃO 1: AUTO BUY (COMPRA INTELIGENTE)
+-- OPÇÕES NOVAS E ESTÁVEIS
 --------------------------------------------------------------------------------
-createToggle("Auto Buy", 40, function(v) getgenv().AutoBuy = v end)
 
--- Interação com botões no mapa (E)
-ProximityPromptService.PromptShown:Connect(function(prompt)
+AddToggle("Auto Buy ", function(v) getgenv().AutoBuy = v end)
+AddToggle("anchor", function(v) getgenv().FreezeMe = v end)
+AddToggle("Auto Clicker (Fast)", function(v) getgenv().AutoClick = v end)
+
+-- Nova Opção: Ultra Stability (Limpa bugs de física)
+AddToggle("Ultra Stability", function(v) 
+    getgenv().UltraStable = v 
+    if v then
+        LocalPlayer.MaximumSimulationRadius = 1000
+        setnetworkowner(LocalPlayer)
+    end
+end)
+
+-- Anti-AFK
+AddToggle("Anti-AFK System", function(v) getgenv().AntiAFK = v end)
+
+--------------------------------------------------------------------------------
+-- LOGICA SEM ERROS (FIXED)
+--------------------------------------------------------------------------------
+
+-- Interação com ProximityPrompt (0.0001s)
+ProximityPromptService.PromptShown:Connect(function(p)
     if getgenv().AutoBuy then
-        prompt.HoldDuration = 0
-        if fireproximityprompt then 
-            fireproximityprompt(prompt) 
-        else
-            prompt:InputHoldBegin() task.wait() prompt:InputHoldEnd()
-        end
+        p.HoldDuration = 0.0001
+        if fireproximityprompt then fireproximityprompt(p) end
     end
 end)
 
--- Interação com botões na tela (GUI)
-PlayerGui.DescendantAdded:Connect(function(obj)
-    if getgenv().AutoBuy and (obj:IsA("TextButton") or obj:IsA("ImageButton")) then
-        task.wait(0.1)
-        local t = (obj.Name .. (obj:IsA("TextButton") and obj.Text or "")):lower()
-        if t:find("buy") or t:find("compra") or t:find("purchase") then
-            obj:Activate()
-            for _, c in pairs(getconnections(obj.MouseButton1Click)) do c:Fire() end
-        end
-    end
-end)
-
---------------------------------------------------------------------------------
--- FUNÇÃO 2: FREEZE (CONGELAR NO LUGAR)
---------------------------------------------------------------------------------
--- Esta função trava seu boneco no lugar para NADA te empurrar.
-createToggle("Freeze Pos", 85, function(v) getgenv().FreezeMe = v end)
-
+-- Loop de Física (SOMENTE ATIVA SE O BOTÃO ESTIVER LIGADO)
 RunService.Heartbeat:Connect(function()
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     
     if root then
+        -- O boneco só fica ancorado se o botão estiver ON
         if getgenv().FreezeMe then
-            -- Ativa a âncora: o mundo pode cair, mas você não se mexe.
             root.Anchored = true
-        else
-            -- Desativa para você poder andar normalmente.
-            root.Anchored = false
+            root.Velocity = Vector3.new(0,0,0)
+        elseif not getgenv().FreezeMe then
+            -- Se desligar, ele solta NA HORA
+            if root.Anchored then root.Anchored = false end
         end
+    end
+
+    if getgenv().AutoClick then
+        VirtualInputManager:SendMouseButtonEvent(500, 500, 0, true, game, 1)
+        VirtualInputManager:SendMouseButtonEvent(500, 500, 0, false, game, 1)
     end
 end)
 
--- Aviso de carregamento
-game:GetService("StarterGui"):SetCore("SendNotification", {
-    Title = "Gemini Script",
-    Text = "Auto Buy & Freeze Ativados!",
-    Duration = 3
-})
+-- Anti-AFK
+LocalPlayer.Idled:Connect(function()
+    if getgenv().AntiAFK then
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+        task.wait(0.1)
+        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
+    end
+end)
